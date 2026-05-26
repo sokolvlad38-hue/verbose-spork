@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Игра про Шоколадки</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        h1 {
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 10px;
+        }
+        
+        #gameInfo {
+            color: white;
+            font-size: 20px;
+            margin-bottom: 15px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+        
+        #gameCanvas {
+            border: 4px solid #8B4513;
+            border-radius: 10px;
+            background: #228B22;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        
+        #controls {
+            margin-top: 20px;
+            color: white;
+            text-align: center;
+            background: rgba(255,255,255,0.2);
+            padding: 15px;
+            border-radius: 10px;
+        }
+        
+        #winMessage {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            color: gold;
+            padding: 40px;
+            border-radius: 20px;
+            font-size: 30px;
+            text-align: center;
+            z-index: 100;
+            box-shadow: 0 0 50px gold;
+        }
+        
+        button {
+            margin-top: 20px;
+            padding: 10px 30px;
+            font-size: 18px;
+            background: #FFD700;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <h1>🍫 Собери все шоколадки! 🍫</h1>
+    <div id="gameInfo">Собрано: <span id="score">0</span> / <span id="total">0</span></div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    
+    <div id="controls">
+        <p><strong>Управление:</strong></p>
+        <p>Стрелки или WASD - движение</p>
+        <p>Собери все шоколадки чтобы победить!</p>
+    </div>
+    
+    <div id="winMessage">
+        🎉 ПОБЕДА! 🎉<br>
+        Ты собрал все шоколадки!<br>
+        <button onclick="restartGame()">Играть снова</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Карта уровня (леимап)
+        // 0 - трава (проходимо)
+        // 1 - дерево (непроходимо)
+        // 2 - вода (непроходимо)
+        // 3 - шоколадка
+        // 4 - игрок (стартовая позиция)
+        const levelMap = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,4,0,0,0,1,0,0,3,0,0,0,0,1,3,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,1,0,1],
+            [1,0,1,3,0,0,0,0,0,0,0,0,0,0,0,3,0,1,0,1],
+            [1,0,1,1,1,1,1,1,0,1,1,0,1,1,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1,3,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,0,1,1,1,0,1,1,1,1,1,0,1,1,1,1,1],
+            [1,3,0,0,0,1,3,0,0,0,0,0,0,0,0,1,0,0,3,1],
+            [1,0,1,1,1,1,0,1,1,2,2,1,1,0,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,1,2,2,2,2,1,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,0,1,2,2,2,2,1,0,1,1,1,1,0,1],
+            [1,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,1],
+            [1,0,1,1,0,1,1,1,0,1,1,0,1,1,1,0,1,1,0,1],
+            [1,0,0,0,0,1,3,0,0,0,0,0,0,3,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        
+        const TILE_SIZE = 40;
+        let player = { x: 1, y: 1 };
+        let chocolates = [];
+        let score = 0;
+        let gameWon = false;
+        
+        // Инициализация игры
+        function initGame() {
+            chocolates = [];
+            score = 0;
+            gameWon = false;
+            document.getElementById('winMessage').style.display = 'none';
+            
+            // Поиск игрока и шоколадок на карте
+            for (let row = 0; row < levelMap.length; row++) {
+                for (let col = 0; col < levelMap[row].length; col++) {
+                    if (levelMap[row][col] === 4) {
+                        player = { x: col, y: row };
+                        levelMap[row][col] = 0; // Заменяем стартовую позицию на траву
+                    } else if (levelMap[row][col] === 3) {
+                        chocolates.push({ x: col, y: row, collected: false });
+                    }
+                }
+            }
+            
+            updateScore();
+        }
+        
+        function updateScore() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('total').textContent = chocolates.length;
+        }
+        
+        function drawGame() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Рисуем карту
+            for (let row = 0; row < levelMap.length; row++) {
+                for (let col = 0; col < levelMap[row].length; col++) {
+                    const tile = levelMap[row][col];
+                    const x = col * TILE_SIZE;
+                    const y = row * TILE_SIZE;
+                    
+                    switch(tile) {
+                        case 0: // Трава
+                            ctx.fillStyle = '#228B22';
+                            ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                            break;
+                        case 1: // Дерево
+                            ctx.fillStyle = '#8B4513';
+                            ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                            ctx.fillStyle = '#228B22';
+                            ctx.beginPath();
+                            ctx.arc(x + TILE_SIZE/2, y + TILE_SIZE/2, TILE_SIZE/3, 0, Math.PI * 2);
+                            ctx.fill();
+                            break;
+                        case 2: // Вода
+                            ctx.fillStyle = '#4169E1';
+                            ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                            break;
+                    }
+                }
+            }
+            
+            // Рисуем шоколадки
+            chocolates.forEach(choc => {
+                if (!choc.collected) {
+                    const x = choc.x * TILE_SIZE + TILE_SIZE/2;
+                    const y = choc.y * TILE_SIZE + TILE_SIZE/2;
+                    
+                    // Коричневый квадрат (шоколадка)
+                    ctx.fillStyle = '#8B4513';
+                    ctx.fillRect(x - 15, y - 15, 30, 30);
+                    
+                    // Золотая обертка
+                    ctx.strokeStyle = '#FFD700';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(x - 15, y - 15, 30, 30);
+                    
+                    // Блеск
+                    ctx.fillStyle = '#FFD700';
+                    ctx.beginPath();
+                    ctx.arc(x - 5, y - 5, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+            
+            // Рисуем игрока
+            const playerX = player.x * TILE_SIZE + TILE_SIZE/2;
+            const playerY = player.y * TILE_SIZE + TILE_SIZE/2;
+            
+            ctx.fillStyle = '#FF6347';
+            ctx.beginPath();
+            ctx.arc(playerX, playerY, TILE_SIZE/2 - 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Глаза
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(playerX - 8, playerY - 5, 6, 0, Math.PI * 2);
+            ctx.arc(playerX + 8, playerY - 5, 6, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(playerX - 8, playerY - 5, 3, 0, Math.PI * 2);
+            ctx.arc(playerX + 8, playerY - 5, 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Улыбка
+            ctx.strokeStyle = 'black';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(playerX, playerY + 5, 10, 0.2 * Math.PI, 0.8 * Math.PI);
+            ctx.stroke();
+        }
+        
+        function movePlayer(dx, dy) {
+            if (gameWon) return;
+            
+            const newX = player.x + dx;
+            const newY = player.y + dy;
+            
+            // Проверка границ
+            if (newX < 0 || newX >= levelMap[0].length || newY < 0 || newY >= levelMap.length) {
+                return;
+            }
+            
+            // Проверка препятствий
+            const tile = levelMap[newY][newX];
+            if (tile === 1 || tile === 2) { // Дерево или вода
+                return;
+            }
+            
+            player.x = newX;
+            player.y = newY;
+            
+            // Проверка сбора шоколадки
+            chocolates.forEach(choc => {
+                if (!choc.collected && choc.x === player.x && choc.y === player.y) {
+                    choc.collected = true;
+                    score++;
+                    updateScore();
+                    
+                    // Проверка победы
+                    if (score === chocolates.length) {
+                        gameWon = true;
+                        document.getElementById('winMessage').style.display = 'block';
+                    }
+                }
+            });
+        }
+        
+        function restartGame() {
+            initGame();
+            drawGame();
+        }
+        
+        // Обработка клавиш
+        document.addEventListener('keydown', (e) => {
+            switch(e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    movePlayer(0, -1);
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    movePlayer(0, 1);
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    movePlayer(-1, 0);
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    movePlayer(1, 0);
+                    break;
+            }
+            drawGame();
+        });
+        
+        // Запуск игры
+        initGame();
+        drawGame();
+    </script>
+</body>
+</html>
